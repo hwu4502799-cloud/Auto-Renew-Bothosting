@@ -27,12 +27,22 @@ jobs:
           pip install seleniumbase requests
           seleniumbase install chromedriver
 
-      - name: ⚙ 设置代理 (sing-box)
+      - name: ⚙ 设置代理 (官方 sing-box, SHA256 校验)
         continue-on-error: true
         env:
           NODE_LINK: ${{ secrets.NODE_LINK }}
         run: |
-          bash <(wget -qO- https://main.ssss.nyc.mn/setup_proxy.sh)
+          if [ -z "$NODE_LINK" ]; then echo "NODE_LINK 未设置, 直连"; exit 0; fi
+          curl -sL -o sb.tar.gz https://github.com/SagerNet/sing-box/releases/download/v1.14.9/sing-box-1.14.9-linux-amd64.tar.gz
+          echo "24cadd90f6907ea0c5786a7dd61a3bfc1aa6b6fd0c4455fcf8737b57f6018f33  sb.tar.gz" | sha256sum -c -
+          tar --no-same-owner -xzf sb.tar.gz --strip-components=1 sing-box-1.14.9-linux-amd64/sing-box
+          mv sing-box sing-box-bin && chmod +x sing-box-bin
+          python3 setup_proxy.py
+          nohup ./sing-box-bin run -c sing-box-config.json > sing-box.log 2>&1 &
+          sleep 3
+          curl -s -x http://127.0.0.1:1080 --max-time 10 https://api.ip.sb/ip && echo " <- proxy exit ip"
+          echo "IS_PROXY=true" >> $GITHUB_ENV
+          echo "PROXY_SERVER=http://127.0.0.1:1080" >> $GITHUB_ENV
 
       - name: 🚀 运行续期脚本
         env:
@@ -46,11 +56,11 @@ jobs:
       - name: 🧽 清理进程和临时文件
         if: always()
         run: |
-          pkill -f sing-box || true
+          pkill -f sing-box-bin || true
           pkill -f chromedriver || true
           pkill -f chrome || true
           pkill -f Xvfb || true
-          rm -f sing-box sing-box-config.json sing-box.log
+          rm -f sing-box-bin sb.tar.gz sing-box-config.json sing-box.log
 
       - name: 🧹 清理旧的工作流运行记录
         if: always()
