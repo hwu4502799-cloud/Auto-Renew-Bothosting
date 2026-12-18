@@ -253,6 +253,20 @@ def click_turnstile(sb) -> bool:
         print(f"⚠️ click_captcha 出错: {e}")
     return False
 
+def uc_click_captcha(sb) -> bool:
+    """SeleniumBase UC 模式自带的 Turnstile 复选框点击（xdotool 坐标点击的优先替代）。
+    注意：UC 模式下 sb.cdp 为 None，旧的 sb.cdp.click_captcha() 兜底必然报错。"""
+    for name in ("uc_gui_click_captcha", "uc_gui_handle_captcha"):
+        fn = getattr(sb, name, None)
+        if callable(fn):
+            try:
+                print(f"🖱️ 调用 {name} 点击 Turnstile...")
+                fn()
+                return True
+            except Exception as e:
+                print(f"⚠️ {name} 失败: {type(e).__name__}: {str(e)[:120]}")
+    return False
+
 def solve_turnstile(sb, timeout=90, tag="Turnstile", first_wait=8) -> bool:
     if turnstile_token(sb):
         return True
@@ -267,11 +281,14 @@ def solve_turnstile(sb, timeout=90, tag="Turnstile", first_wait=8) -> bool:
         if time.time() >= next_click:
             clicks += 1
             print(f"🖱️ 第 {clicks} 次点击 Turnstile 验证框...")
-            click_turnstile(sb)
+            if not uc_click_captcha(sb):
+                click_turnstile(sb)
             next_click = time.time() + 10 + random.uniform(0, 3)
         time.sleep(2)
     ok = bool(turnstile_token(sb))
     print(f"{'✅' if ok else '❌'} {tag}{'已通过' if ok else '未通过'}")
+    if not ok:
+        diag_turnstile_dom(sb)
     return ok
 
 def handle_turnstile(sb) -> bool:
@@ -392,11 +409,8 @@ def main():
                     if wait_turnstile_present(sb):
                         if not handle_turnstile(sb):
                             print("❌ 登录界面的 Turnstile 验证失败，尝试兜底点击...")
-                            try:
-                                sb.cdp.click_captcha()
-                                sb.sleep(4)
-                            except Exception as e:
-                                print(f"⚠️ 兜底点击失败: {e}")
+                            uc_click_captcha(sb)
+                            sb.sleep(4)
                         if not turnstile_token(sb):
                             print(f"❌ 第 {attempt} 次尝试未拿到 Turnstile token，不提交，刷新重试")
                             continue
@@ -485,12 +499,9 @@ def main():
                 turnstile_passed = handle_turnstile(sb)
                 if not turnstile_passed:
                     print("❌ Turnstile 验证失败，尝试兜底点击...")
-                    try:
-                        sb.cdp.click_captcha()  # 再次尝试点击 Turnstile 验证
-                        sb.sleep(4)
-                        turnstile_passed = bool(turnstile_token(sb))
-                    except Exception as e:
-                        print(f"⚠️ 兜底点击失败: {e}")
+                    uc_click_captcha(sb)
+                    sb.sleep(4)
+                    turnstile_passed = bool(turnstile_token(sb))
                     # sb.save_screenshot("turnstile_failed.png")
             else:
                 print("ℹ️ 未检测到 Turnstile")
