@@ -28,7 +28,6 @@ jobs:
           seleniumbase install chromedriver
 
       - name: ⚙ 设置代理 (官方 sing-box, SHA256 校验)
-        continue-on-error: true
         env:
           NODE_LINK: ${{ secrets.NODE_LINK }}
         run: |
@@ -71,7 +70,7 @@ jobs:
           count=0
           for run_id in $runs; do
             count=$((count + 1))
-            if [ $count -gt 1 ]; then
+            if [ $count -gt 10 ]; then
               echo "删除运行记录: $run_id"
               gh run delete $run_id || true
             fi
